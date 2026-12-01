@@ -60,14 +60,19 @@ button{font-family:inherit;color:inherit}
 #orange::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:4px solid var(--ink);cursor:pointer}
 .obtns{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
 .obtns button{border:none;border-radius:10px;padding:6px 0;font-size:13px;cursor:pointer;background:#eef2fb;color:var(--ink)}
-#joy{position:absolute;left:22px;bottom:22px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.28);border:3px solid rgba(255,255,255,.7);display:none;touch-action:none}
+#joy{position:absolute;left:0;top:0;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.28);border:3px solid rgba(255,255,255,.7);display:none;pointer-events:none}
+#joy.on{display:block}
+#joyHint{position:absolute;left:18px;bottom:18px;display:none;font-size:14px;color:#fff;background:rgba(29,43,83,.45);border-radius:12px;padding:6px 10px;pointer-events:none;transition:opacity .4s}
 #knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 3px 0 rgba(0,0,0,.2)}
 #mbtns{position:absolute;right:18px;bottom:18px;display:none;width:190px;height:170px}
 .mb{position:absolute;border:none;border-radius:50%;font-size:16px;color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.25);touch-action:none}
 #jumpB{right:0;bottom:0;width:86px;height:86px;background:var(--b);font-size:18px}
 #useB{right:96px;bottom:4px;width:70px;height:70px;background:var(--o)}
 #downB{right:12px;bottom:98px;width:60px;height:60px;background:#7a6cff;display:none}
-body.touch #joy,body.touch #mbtns{display:block}
+body.touch #mbtns,body.touch #joyHint{display:block}
+body.touch #hotbar{left:12px;transform:none}
+body.touch #joyHint{bottom:84px}
+.small #joyHint{bottom:60px;font-size:12px}
 body.touch .ab small,body.touch .slot b{display:none}
 .small .slot{width:42px;height:40px;font-size:10px;border-width:2px;padding-top:7px}.small #bagBtn{font-size:12px}
 .small #hotbar{gap:3px;padding:4px}
@@ -75,7 +80,7 @@ body.touch .ab small,body.touch .slot b{display:none}
 .small #fallBtn{font-size:15px;padding:6px 10px}
 .small #acts{top:56px;gap:5px}
 .small #dmenu{right:118px;top:56px}.small #dmenu button{font-size:13px;padding:5px 8px}
-.small #joy{width:110px;height:110px;left:14px;bottom:14px}
+.small #joy{width:110px;height:110px}
 .small #mbtns{transform:scale(.82);transform-origin:right bottom;right:10px;bottom:10px}
 .small #iname{bottom:58px}.small #palette{bottom:92px}
 .small .chip{font-size:15px;padding:4px 10px}.small #title{font-size:17px}
@@ -144,6 +149,7 @@ body.touch .ab small,body.touch .slot b{display:none}
   <div class="chip" id="iname"></div>
   <div id="hotbar"></div>
   <div id="joy"><div id="knob"></div></div>
+  <div id="joyHint">왼쪽 아무 데나 손가락을 대면 조이스틱</div>
   <div id="mbtns">
     <button class="mb" id="downB">아래</button>
     <button class="mb" id="useB">사용</button>
@@ -937,35 +943,35 @@ addEventListener('keydown',e=>{
   const m=e.code.match(/^Digit(\d)$/);if(m){const d=+m[1],s=d===0?9:d-1;P.slot=s;selectItem(hotbar[s]);}
 });
 addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyF')useHeld=false;});
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false;useHeld=false;jumpHeld=false;downHeld=false;});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(joy.id!==null)joyEnd();useHeld=false;jumpHeld=false;downHeld=false;});
 const ptrs=new Map();let aimX=0,aimY=0,sprayPtr=null;
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointerdown',e=>{
   if(!started)return;ac();try{cv.setPointerCapture(e.pointerId);}catch(_){}
   $('dmenu').style.display='none';
-  const a=toApp(e.clientX,e.clientY);const p={x:a.x,y:a.y,sx:a.x,sy:a.y,t:performance.now(),moved:false,btn:e.button,lx:a.x,ly:a.y};ptrs.set(e.pointerId,p);
+  const a=toApp(e.clientX,e.clientY);
+  if(touch&&e.pointerType!=='mouse'&&joy.id===null&&a.x<W*0.45){joyStart(e.pointerId,a);return;}const p={x:a.x,y:a.y,sx:a.x,sy:a.y,t:performance.now(),moved:false,btn:e.button,lx:a.x,ly:a.y};ptrs.set(e.pointerId,p);
   const k=curItem();
   if(e.button===0&&HOLD[k]!==undefined){sprayPtr=e.pointerId;aimX=a.x;aimY=a.y;}
   if(e.button===0&&DRAG[k]){p.paint=true;dragUse(a.x,a.y);}
 });
 cv.addEventListener('pointermove',e=>{
+  if(e.pointerId===joy.id){joyMove(toApp(e.clientX,e.clientY));return;}
   const p=ptrs.get(e.pointerId);if(!p)return;const a=toApp(e.clientX,e.clientY);const dx=a.x-p.x,dy=a.y-p.y;p.x=a.x;p.y=a.y;
   if(Math.abs(a.x-p.sx)+Math.abs(a.y-p.sy)>8)p.moved=true;
   if(p.paint){if(Math.hypot(a.x-p.lx,a.y-p.ly)>14){p.lx=a.x;p.ly=a.y;dragUse(a.x,a.y);}return;}
   camYaw-=dx*0.006;camPitch=clamp(camPitch+dy*0.005,-0.35,1.35);
   if(sprayPtr===e.pointerId){aimX=a.x;aimY=a.y;}
 });
-function endPtr(e){const p=ptrs.get(e.pointerId);if(!p)return;ptrs.delete(e.pointerId);if(sprayPtr===e.pointerId)sprayPtr=null;
+function endPtr(e){if(e.pointerId===joy.id){joyEnd();return;}const p=ptrs.get(e.pointerId);if(!p)return;ptrs.delete(e.pointerId);if(sprayPtr===e.pointerId)sprayPtr=null;
   const k=curItem();if(!p.moved&&p.btn===0&&performance.now()-p.t<400&&k&&!DRAG[k]&&HOLD[k]===undefined){useItem(p.x,p.y);}}
 cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
 cv.addEventListener('wheel',e=>{camDist=clamp(camDist+e.deltaY*0.01,4,20);e.preventDefault();},{passive:false});
 const joyEl=$('joy'),knob=$('knob');
-joyEl.addEventListener('pointerdown',e=>{e.stopPropagation();joy.id=e.pointerId;try{joyEl.setPointerCapture(e.pointerId);}catch(_){}joyMove(e);});
-joyEl.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)joyMove(e);});
-const joyEnd=e=>{if(e.pointerId!==joy.id)return;joy.id=null;joy.x=joy.y=0;knob.style.transform='';};
-joyEl.addEventListener('pointerup',joyEnd);joyEl.addEventListener('pointercancel',joyEnd);
-function joyMove(e){const r=joyEl.getBoundingClientRect();const c=toApp(r.left+r.width/2,r.top+r.height/2),a=toApp(e.clientX,e.clientY);const rad=joyEl.offsetWidth/2;
-  let dx=(a.x-c.x)/rad,dy=(a.y-c.y)/rad;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l;}joy.x=dx;joy.y=-dy;knob.style.transform=`translate(${dx*rad*0.6}px,${dy*rad*0.6}px)`;}
+function joyStart(id,a){joy.id=id;joy.cx=a.x;joy.cy=a.y;joyEl.classList.add('on');const rad=joyEl.offsetWidth/2;joyEl.style.left=(a.x-rad)+'px';joyEl.style.top=(a.y-rad)+'px';knob.style.transform='';joy.x=joy.y=0;$('joyHint').style.opacity=0;}
+function joyEnd(){joy.id=null;joy.x=joy.y=0;knob.style.transform='';joyEl.classList.remove('on');}
+function joyMove(a){const rad=joyEl.offsetWidth/2;
+  let dx=(a.x-joy.cx)/rad,dy=(a.y-joy.cy)/rad;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l;}joy.x=dx;joy.y=-dy;knob.style.transform=`translate(${dx*rad*0.6}px,${dy*rad*0.6}px)`;}
 const holdBtn=(el,down,up)=>{el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();ac();down();});['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,()=>up&&up()));};
 holdBtn($('jumpB'),()=>{jumpPressed=true;jumpHeld=true;},()=>{jumpHeld=false;});
 holdBtn($('downB'),()=>{downHeld=true;},()=>{downHeld=false;});
